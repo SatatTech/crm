@@ -5,9 +5,9 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from crm.fcrm.doctype.crm_lead.crm_lead import set_communication_status_replied
 from crm.integrations.api import get_contact_by_phone_number
 from crm.utils import seconds_to_duration
-from crm.fcrm.doctype.crm_lead.crm_lead import set_communication_status_replied
 
 
 class CRMCallLog(Document):

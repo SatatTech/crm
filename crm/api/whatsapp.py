@@ -287,7 +287,7 @@ def create_whatsapp_message(
 
 
 @frappe.whitelist()
-def get_whatsapp_template_values(reference_doctype, reference_name, template):
+def get_whatsapp_template_values(reference_doctype: str, reference_name: str, template: str):
 	"""Each variable of the template with the value it would get, and whether the user must enter any.
 
 	Answered by the first app with a `whatsapp_template_values` hook (a function taking template,
@@ -303,7 +303,13 @@ def get_whatsapp_template_values(reference_doctype, reference_name, template):
 
 
 @frappe.whitelist()
-def send_whatsapp_template(reference_doctype, reference_name, template, to, body_param=None):
+def send_whatsapp_template(
+	reference_doctype: str,
+	reference_name: str,
+	template: str,
+	to: str,
+	body_param: str | dict | list | None = None,
+):
 	"""body_param: values the user entered for the template's variables ({"1": "...", ...})."""
 	validate_access(reference_doctype, reference_name)
 	if body_param and not isinstance(body_param, str):
