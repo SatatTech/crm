@@ -414,6 +414,12 @@
     :doctype="doctype"
     @send="(t) => sendTemplate(t)"
   />
+  <WhatsappTemplateValuesModal
+    v-if="whatsappEnabled && templateValues"
+    v-model="showTemplateValues"
+    :info="templateValues"
+    @send="(values) => sendTemplateWithValues(templateValues.template, values)"
+  />
   <AllModals
     ref="modalRef"
     v-model="all_activities"
@@ -468,6 +474,7 @@ import OutboundCallIcon from '@/components/Icons/OutboundCallIcon.vue'
 import FadedScrollableDiv from '@/components/FadedScrollableDiv.vue'
 import CommunicationArea from '@/components/CommunicationArea.vue'
 import WhatsappTemplateSelectorModal from '@/components/Modals/WhatsappTemplateSelectorModal.vue'
+import WhatsappTemplateValuesModal from '@/components/Modals/WhatsappTemplateValuesModal.vue'
 import AllModals from '@/components/Activities/AllModals.vue'
 import FilesUploader from '@/components/FilesUploader/FilesUploader.vue'
 import { timeAgo, formatDate, startCase } from '@/utils'
@@ -476,7 +483,7 @@ import { usersStore } from '@/stores/users'
 import { whatsappEnabled } from '@/composables/settings'
 import { useDocument } from '@/data/document'
 import { useTelemetry } from 'frappe-ui/frappe'
-import { Button, Tooltip, createResource, toast } from 'frappe-ui'
+import { Button, Tooltip, call as frappeCall, createResource, toast } from 'frappe-ui'
 import { useElementVisibility } from '@vueuse/core'
 import {
   ref,
@@ -581,8 +588,33 @@ onMounted(() => {
   })
 })
 
-function sendTemplate(template) {
+const showTemplateValues = ref(false)
+const templateValues = ref(null)
+
+// Template variables ({{1}}, ...) with no value from the template's Field names are asked for first,
+// instead of sending the template's sample text or nothing.
+async function sendTemplate(template) {
   showWhatsappTemplates.value = false
+  let info
+  try {
+    info = await frappeCall('crm.api.whatsapp.get_whatsapp_template_values', {
+      reference_doctype: props.doctype,
+      reference_name: props.docname,
+      template,
+    })
+  } catch (error) {
+    toast.error(error.messages?.[0] || __('Failed to send WhatsApp template'))
+    return
+  }
+  if (info?.needs_input) {
+    templateValues.value = info
+    showTemplateValues.value = true
+    return
+  }
+  sendTemplateWithValues(template)
+}
+
+function sendTemplateWithValues(template, values = null) {
   capture('send_whatsapp_template', { doctype: props.doctype })
   createResource({
     url: 'crm.api.whatsapp.send_whatsapp_template',
@@ -591,6 +623,7 @@ function sendTemplate(template) {
       reference_name: props.docname,
       to: doc.value.mobile_no,
       template,
+      body_param: values ? JSON.stringify(values) : null,
     },
     auto: true,
     onError: (error) => {
