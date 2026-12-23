@@ -287,8 +287,33 @@ def create_whatsapp_message(
 
 
 @frappe.whitelist()
-def send_whatsapp_template(reference_doctype, reference_name, template, to):
+def get_whatsapp_template_values(reference_doctype: str, reference_name: str, template: str):
+	"""Each variable of the template with the value it would get, and whether the user must enter any.
+
+	Answered by the first app with a `whatsapp_template_values` hook (a function taking template,
+	reference_doctype and reference_name, returning {template, text, variables, needs_input}).
+	Without one, nothing is asked and the template is sent as before.
+	"""
 	validate_access(reference_doctype, reference_name)
+	for method in frappe.get_hooks("whatsapp_template_values"):
+		return frappe.get_attr(method)(
+			template=template, reference_doctype=reference_doctype, reference_name=reference_name
+		)
+	return {"template": template, "variables": [], "needs_input": False}
+
+
+@frappe.whitelist()
+def send_whatsapp_template(
+	reference_doctype: str,
+	reference_name: str,
+	template: str,
+	to: str,
+	body_param: str | dict | list | None = None,
+):
+	"""body_param: values the user entered for the template's variables ({"1": "...", ...})."""
+	validate_access(reference_doctype, reference_name)
+	if body_param and not isinstance(body_param, str):
+		body_param = json.dumps(body_param)
 	doc = frappe.new_doc("WhatsApp Message")
 	doc.update(
 		{
@@ -300,6 +325,7 @@ def send_whatsapp_template(reference_doctype, reference_name, template, to):
 			"use_template": True,
 			"template": template,
 			"to": to,
+			"body_param": body_param or None,
 		}
 	)
 	doc.insert(ignore_permissions=True)
