@@ -37,6 +37,9 @@ def validate_access(reference_doctype=None, reference_name=None, permtype="read"
 
 
 def validate(doc, method):
+	# an outgoing message sent from a lead / deal stays on it, even when its number is also on another record
+	if doc.type == "Outgoing" and doc.reference_doctype and doc.reference_name:
+		return
 	phone_number = doc.get("from") if doc.type == "Incoming" else doc.get("to")
 	if phone_number:
 		name, doctype = get_contact_lead_or_deal_from_number(phone_number)
