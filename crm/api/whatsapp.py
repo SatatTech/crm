@@ -40,12 +40,57 @@ def validate(doc, method):
 	# an outgoing message sent from a lead / deal stays on it, even when its number is also on another record
 	if doc.type == "Outgoing" and doc.reference_doctype and doc.reference_name:
 		return
+	if doc.type == "Incoming" and doc.is_new():
+		# a reply / reaction belongs with the message it answers; any other message with the lead / deal that
+		# last wrote to this number. Only without either is the record found by its number, which picks a
+		# contact / deal first when the same number is on several records.
+		reference = conversation_reference(doc)
+		if reference:
+			doc.reference_doctype, doc.reference_name = reference
+			return
 	phone_number = doc.get("from") if doc.type == "Incoming" else doc.get("to")
 	if phone_number:
 		name, doctype = get_contact_lead_or_deal_from_number(phone_number)
 		if doctype and name is not None:
 			doc.reference_doctype = doctype
 			doc.reference_name = name
+
+
+def conversation_reference(doc):
+	"""(reference_doctype, reference_name) of the conversation an incoming message belongs to, or None."""
+
+	def existing(row):
+		if row and row.reference_doctype and row.reference_name:
+			if frappe.db.exists(row.reference_doctype, row.reference_name):
+				return row.reference_doctype, row.reference_name
+		return None
+
+	if doc.reply_to_message_id:
+		answered = frappe.db.get_value(
+			"WhatsApp Message",
+			{"message_id": doc.reply_to_message_id},
+			["reference_doctype", "reference_name"],
+			as_dict=True,
+		)
+		if reference := existing(answered):
+			return reference
+
+	number = "".join(c for c in (doc.get("from") or "") if c.isdigit())
+	if not number:
+		return None
+	last_sent = frappe.db.get_value(
+		"WhatsApp Message",
+		{
+			"type": "Outgoing",
+			"to": ["in", [number, "+" + number]],
+			"reference_doctype": ["in", ["CRM Lead", "CRM Deal"]],
+			"reference_name": ["is", "set"],
+		},
+		["reference_doctype", "reference_name"],
+		as_dict=True,
+		order_by="creation desc",
+	)
+	return existing(last_sent)
 
 
 def on_update(doc, method):
