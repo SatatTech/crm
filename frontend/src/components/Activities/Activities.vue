@@ -595,6 +595,14 @@ const templateValues = ref(null)
 // instead of sending the template's sample text or nothing.
 async function sendTemplate(template) {
   showWhatsappTemplates.value = false
+  if (!(doc.value.mobile_no || doc.value.phone)) {
+    toast.error(
+      __(
+        "No mobile number to send to. On a deal, set the primary contact's mobile number.",
+      ),
+    )
+    return
+  }
   let info
   try {
     info = await frappeCall('crm.api.whatsapp.get_whatsapp_template_values', {
@@ -621,7 +629,8 @@ function sendTemplateWithValues(template, values = null) {
     params: {
       reference_doctype: props.doctype,
       reference_name: props.docname,
-      to: doc.value.mobile_no,
+      // a deal's numbers are its primary contact's: Mobile No, else Phone
+      to: doc.value.mobile_no || doc.value.phone,
       template,
       body_param: values ? JSON.stringify(values) : null,
     },

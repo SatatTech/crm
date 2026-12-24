@@ -116,11 +116,21 @@ function sendTextMessage(event) {
 }
 
 async function sendWhatsAppMessage() {
+  // a deal's numbers are its primary contact's: Mobile No, else Phone
+  const to = doc.value.mobile_no || doc.value.phone
+  if (!to) {
+    toast.error(
+      __(
+        "No mobile number to send to. On a deal, set the primary contact's mobile number.",
+      ),
+    )
+    return
+  }
   let args = {
     reference_doctype: props.doctype,
     reference_name: doc.value.name,
     message: content.value,
-    to: doc.value.mobile_no,
+    to,
     attach: whatsapp.value.attach || '',
     reply_to: reply.value?.name || '',
     content_type: whatsapp.value.content_type,
