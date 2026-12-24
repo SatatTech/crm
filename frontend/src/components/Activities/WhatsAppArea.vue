@@ -14,9 +14,9 @@
         class="group/message relative max-w-[90%] rounded-md bg-surface-gray-1 text-ink-gray-9 p-1.5 pl-2 text-base shadow-sm"
       >
         <Badge
-          v-if="whatsapp.status == 'failed'"
+          v-if="statusOf(whatsapp) == 'failed'"
           theme="red"
-          :label="whatsapp.status"
+          :label="__('Failed')"
           class="absolute -top-2 right-0"
         />
         <div
@@ -51,7 +51,7 @@
         </div>
         <div class="flex gap-2 justify-between">
           <div
-            v-if="whatsapp.status != 'failed'"
+            v-if="statusOf(whatsapp) != 'failed'"
             class="absolute -right-0.5 -top-0.5 flex cursor-pointer gap-1 rounded-full bg-surface-white pb-2 pl-2 pr-1.5 pt-1.5 opacity-0 group-hover/message:opacity-100"
             :style="{
               background:
@@ -139,22 +139,37 @@
                 {{ formatDate(whatsapp.creation, 'hh:mm a') }}
               </div>
             </Tooltip>
-            <div v-if="whatsapp.type == 'Outgoing'">
-              <CheckIcon
-                v-if="['sent', 'Success'].includes(whatsapp.status)"
-                class="size-4"
-              />
-              <DoubleCheckIcon
-                v-else-if="['read', 'delivered'].includes(whatsapp.status)"
-                class="size-4"
-                :class="{ 'text-ink-blue-2': whatsapp.status == 'read' }"
-              />
-            </div>
+            <Tooltip
+              v-if="whatsapp.type == 'Outgoing' && whatsapp.status"
+              :text="whatsapp.status"
+            >
+              <div>
+                <CheckIcon
+                  v-if="['sent', 'sent to meta'].includes(statusOf(whatsapp))"
+                  class="size-4"
+                />
+                <DoubleCheckIcon
+                  v-else-if="
+                    ['delivered', 'success', 'read'].includes(
+                      statusOf(whatsapp),
+                    )
+                  "
+                  class="size-4"
+                  :class="{ 'text-ink-blue-2': statusOf(whatsapp) == 'read' }"
+                />
+              </div>
+            </Tooltip>
           </div>
+        </div>
+        <div
+          v-if="statusOf(whatsapp) == 'failed' && whatsapp.failure_reason"
+          class="mt-1 text-xs text-ink-red-3"
+        >
+          {{ whatsapp.failure_reason }}
         </div>
       </div>
       <div
-        v-if="whatsapp.status != 'failed'"
+        v-if="statusOf(whatsapp) != 'failed'"
         class="flex items-center justify-center opacity-0 transition-all ease-in group-hover:opacity-100"
       >
         <IconPicker
@@ -221,6 +236,12 @@ function formatWhatsAppMessage(message) {
   message = message.replace(/(\d+)\. (.*?)(?=\s*(\d+)\.|$)/g, '<li>$2</li>')
 
   return message
+}
+
+// frappe_whatsapp stores Meta's words (sent / delivered / read / failed); satat_fca stores
+// Sent to Meta / Success (delivered) / Read / Failed
+function statusOf(whatsapp) {
+  return (whatsapp.status || '').toLowerCase()
 }
 
 const emoji = ref('')
