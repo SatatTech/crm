@@ -110,7 +110,7 @@ def is_whatsapp_installed():
 
 
 @frappe.whitelist()
-def get_whatsapp_messages(reference_doctype, reference_name):
+def get_whatsapp_messages(reference_doctype: str, reference_name: str):
 	reference_doc = validate_access(reference_doctype, reference_name)
 	# twilio integration app is not compatible with crm app
 	# crm has its own twilio integration in built
