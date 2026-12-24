@@ -339,8 +339,10 @@ def send_whatsapp_template(
 	template: str,
 	to: str,
 	body_param: str | dict | list | None = None,
+	attach: str | None = None,
 ):
-	"""body_param: values the user entered for the template's variables ({"1": "...", ...})."""
+	"""body_param: values the user entered for the template's variables ({"1": "...", ...}).
+	attach: the file of the template's PDF / image header."""
 	validate_access(reference_doctype, reference_name)
 	if body_param and not isinstance(body_param, str):
 		body_param = json.dumps(body_param)
@@ -356,6 +358,7 @@ def send_whatsapp_template(
 			"template": template,
 			"to": to,
 			"body_param": body_param or None,
+			"attach": attach or None,
 		}
 	)
 	doc.insert(ignore_permissions=True)
