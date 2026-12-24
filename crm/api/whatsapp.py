@@ -1,8 +1,10 @@
+import html
 import json
 
 import frappe
 from frappe import _
 from frappe.permissions import add_permission, update_permission_property
+from frappe.utils import strip_html
 
 from crm.api.doc import get_assigned_users
 from crm.fcrm.doctype.crm_notification.crm_notification import notify_user
@@ -35,6 +37,9 @@ def validate_access(reference_doctype=None, reference_name=None, permtype="read"
 
 
 def validate(doc, method):
+	# an outgoing message sent from a lead / deal stays on it, even when its number is also on another record
+	if doc.type == "Outgoing" and doc.reference_doctype and doc.reference_name:
+		return
 	phone_number = doc.get("from") if doc.type == "Incoming" else doc.get("to")
 	if phone_number:
 		name, doctype = get_contact_lead_or_deal_from_number(phone_number)
@@ -105,7 +110,7 @@ def is_whatsapp_installed():
 
 
 @frappe.whitelist()
-def get_whatsapp_messages(reference_doctype, reference_name):
+def get_whatsapp_messages(reference_doctype: str, reference_name: str):
 	reference_doc = validate_access(reference_doctype, reference_name)
 	# twilio integration app is not compatible with crm app
 	# crm has its own twilio integration in built
@@ -218,6 +223,8 @@ def get_whatsapp_messages(reference_doctype, reference_name):
 	for message in messages:
 		from_name = get_from_name(message) if message["from"] else _("You")
 		message["from_name"] = from_name
+
+	set_failure_reasons(messages)
 	# Filter messages to get only replies
 	reply_messages = [message for message in messages if message["is_reply"]]
 
@@ -243,6 +250,29 @@ def get_whatsapp_messages(reference_doctype, reference_name):
 			reply_message["reply_to_from"] = from_name
 
 	return [message for message in messages if message["content_type"] != "reaction"]
+
+
+def set_failure_reasons(messages):
+	"""For a failed message, Meta's reason, when one was kept as a comment on it (satat_fca adds it from the
+	status webhook). Shown on the chat bubble."""
+	failed = [m["name"] for m in messages if (m.get("status") or "").lower() == "failed"]
+	if not failed:
+		return
+	reasons = {}
+	for comment in frappe.get_all(
+		"Comment",
+		filters={
+			"reference_doctype": "WhatsApp Message",
+			"reference_name": ["in", failed],
+			"comment_type": "Comment",
+		},
+		fields=["reference_name", "content"],
+		order_by="creation desc",
+	):
+		reasons.setdefault(comment.reference_name, html.unescape(strip_html(comment.content or "")).strip())
+	for message in messages:
+		if reasons.get(message["name"]):
+			message["failure_reason"] = reasons[message["name"]]
 
 
 @frappe.whitelist()
