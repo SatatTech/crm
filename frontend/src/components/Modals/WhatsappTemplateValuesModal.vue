@@ -6,10 +6,12 @@
     <template #body-content>
       <div class="-mt-3 mb-3 text-p-base text-ink-gray-7">
         {{
-          __(
-            'Template {0} has no value for some of its variables. Enter them to send.',
-            [info.template],
-          )
+          variables.length
+            ? __(
+                'Template {0} has no value for some of its variables. Enter them to send.',
+                [info.template],
+              )
+            : __('Template {0} needs a file for its header.', [info.template])
         }}
       </div>
       <div
@@ -19,6 +21,39 @@
         {{ info.text }}
       </div>
       <div class="flex flex-col gap-3">
+        <div v-if="fileHeader">
+          <div class="mb-1.5 text-sm text-ink-gray-5">
+            {{
+              fileHeader === 'DOCUMENT' ? __('Header PDF') : __('Header image')
+            }}
+            <span class="text-ink-red-2">*</span>
+          </div>
+          <FileUploader
+            :fileTypes="
+              fileHeader === 'DOCUMENT' ? ['.pdf'] : ['image/jpeg', 'image/png']
+            "
+            @success="(file) => (attach = file.file_url)"
+          >
+            <template #default="{ openFileSelector, uploading, progress }">
+              <div class="flex items-center gap-2">
+                <Button
+                  :label="
+                    uploading
+                      ? __('Uploading {0}%', [progress])
+                      : attach
+                        ? __('Change file')
+                        : __('Upload file')
+                  "
+                  :loading="uploading"
+                  @click="openFileSelector"
+                />
+                <span v-if="attach" class="break-all text-sm text-ink-gray-7">
+                  {{ attach.split('/').pop() }}
+                </span>
+              </div>
+            </template>
+          </FileUploader>
+        </div>
         <div v-for="v in variables" :key="v.key">
           <div class="mb-1.5 text-sm text-ink-gray-5">
             {{ v.label }}
@@ -48,10 +83,10 @@
 </template>
 
 <script setup>
-import { Dialog } from 'frappe-ui'
+import { Dialog, FileUploader } from 'frappe-ui'
 import { ref, computed, watch } from 'vue'
 
-// info: {template, text, variables: [{key, label, kind, url, sample, field, value}], needs_input}
+// info: {template, text, header_type, variables: [{key, label, kind, url, sample, field, value}], needs_input}
 // as returned by crm.api.whatsapp.get_whatsapp_template_values
 const props = defineProps({
   info: {
@@ -60,11 +95,20 @@ const props = defineProps({
   },
 })
 
+// values for the template, and the file of its PDF / image header: (values, attach)
 const emit = defineEmits(['send'])
 
 const show = defineModel()
 const values = ref({})
 const error = ref('')
+const attach = ref('')
+
+// a PDF / image header needs a file to send (uploaded public: Meta downloads it from the site)
+const fileHeader = computed(() =>
+  ['DOCUMENT', 'IMAGE'].includes(props.info.header_type)
+    ? props.info.header_type
+    : null,
+)
 
 // a link button that copies a body variable or the reference document ("auto") is not asked for
 const variables = computed(() =>
@@ -75,6 +119,7 @@ watch(
   () => props.info,
   () => {
     error.value = ''
+    attach.value = ''
     values.value = Object.fromEntries(
       variables.value.map((v) => [v.key, v.value || '']),
     )
@@ -95,6 +140,13 @@ function hint(v) {
 }
 
 function send() {
+  if (fileHeader.value && !attach.value) {
+    error.value =
+      fileHeader.value === 'DOCUMENT'
+        ? __('Upload the PDF for the header')
+        : __('Upload the image for the header')
+    return
+  }
   const missing = variables.value.filter(
     (v) => !String(values.value[v.key] || '').trim(),
   )
@@ -109,6 +161,6 @@ function send() {
     entered[v.key] = String(values.value[v.key]).trim()
   })
   show.value = false
-  emit('send', entered)
+  emit('send', entered, attach.value)
 }
 </script>

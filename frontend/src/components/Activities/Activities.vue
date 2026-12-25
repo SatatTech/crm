@@ -418,7 +418,10 @@
     v-if="whatsappEnabled && templateValues"
     v-model="showTemplateValues"
     :info="templateValues"
-    @send="(values) => sendTemplateWithValues(templateValues.template, values)"
+    @send="
+      (values, attach) =>
+        sendTemplateWithValues(templateValues.template, values, attach)
+    "
   />
   <AllModals
     ref="modalRef"
@@ -614,7 +617,8 @@ async function sendTemplate(template) {
     toast.error(error.messages?.[0] || __('Failed to send WhatsApp template'))
     return
   }
-  if (info?.needs_input) {
+  // values to enter, or a file for the template's PDF / image header
+  if (info?.needs_input || ['DOCUMENT', 'IMAGE'].includes(info?.header_type)) {
     templateValues.value = info
     showTemplateValues.value = true
     return
@@ -622,7 +626,7 @@ async function sendTemplate(template) {
   sendTemplateWithValues(template)
 }
 
-function sendTemplateWithValues(template, values = null) {
+function sendTemplateWithValues(template, values = null, attach = '') {
   capture('send_whatsapp_template', { doctype: props.doctype })
   createResource({
     url: 'crm.api.whatsapp.send_whatsapp_template',
@@ -633,6 +637,7 @@ function sendTemplateWithValues(template, values = null) {
       to: doc.value.mobile_no || doc.value.phone,
       template,
       body_param: values ? JSON.stringify(values) : null,
+      attach: attach || null,
     },
     auto: true,
     onError: (error) => {
